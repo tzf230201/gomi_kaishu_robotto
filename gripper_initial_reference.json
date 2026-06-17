@@ -1,0 +1,24 @@
+{
+  "name": "global_action_initial_pose",
+  "created_at": "2026-06-17",
+  "port": "COM5",
+  "applies_to": "all_following_actions",
+  "note": "Software initial pose after requested CW 45 degree wrist/gripper rotation. This does not modify permanent servo calibration.",
+  "rotation_request": {
+    "joint": 6,
+    "direction": "CW",
+    "relative_deg": 45.0,
+    "start_joint6_deg": -178.24,
+    "target_joint6_deg": -133.24,
+    "measured_joint6_deg": -133.68
+  },
+  "angles_deg": [37.26, -1.58, -77.87, -110.65, -141.41, -133.68],
+  "coords": {
+    "x_mm": 150.5,
+    "y_mm": -0.8,
+    "z_mm": 187.2,
+    "rx_deg": -100.24,
+    "ry_deg": 39.52,
+    "rz_deg": -98.31
+  }
+}
