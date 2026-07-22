@@ -10,18 +10,59 @@ Kontrol lengan kolaboratif **myCobot 280 M5** (Elephant Robotics) via **USB** ma
 ---
 
 ## Daftar Isi
-1. [Persiapan](#1-persiapan)
-2. [Struktur File](#2-struktur-file)
-3. [Koneksi via USB](#3-koneksi-via-usb)
-4. [Koneksi via WiFi](#4-koneksi-via-wifi)
-5. [Cara Kontrol: Forward vs Inverse Kinematics](#5-cara-kontrol-forward-vs-inverse-kinematics)
-6. [Teleop Keyboard](#6-teleop-keyboard)
-7. [Troubleshooting](#7-troubleshooting)
-8. [Keselamatan](#8-keselamatan)
+1. [Instalasi dependensi `test_cobot.py`](#1-instalasi-dependensi-test_cobotpy)
+2. [Persiapan robot](#2-persiapan-robot)
+3. [Struktur File](#3-struktur-file)
+4. [Koneksi via USB](#4-koneksi-via-usb)
+5. [Koneksi via WiFi](#5-koneksi-via-wifi)
+6. [Cara Kontrol: Forward vs Inverse Kinematics](#6-cara-kontrol-forward-vs-inverse-kinematics)
+7. [Teleop Keyboard](#7-teleop-keyboard)
+8. [Troubleshooting](#8-troubleshooting)
+9. [Keselamatan](#9-keselamatan)
 
 ---
 
-## 1. Persiapan
+## 1. Instalasi dependensi `test_cobot.py`
+
+Script `test_cobot.py` memerlukan **Python 3.8 atau lebih baru** dan satu paket eksternal:
+
+| Paket | Kegunaan |
+|---|---|
+| `pymycobot` | SDK Python untuk mengontrol myCobot 280 M5. Paket ini memasang `pyserial` untuk komunikasi melalui port COM. |
+
+Di PowerShell, buka folder proyek lalu jalankan:
+
+```powershell
+cd .\gomi_kaishu_robotto
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install --upgrade pymycobot pyserial
+```
+
+Jika PowerShell menolak aktivasi virtual environment, jalankan sekali untuk sesi terminal saat ini lalu ulangi perintah aktivasi:
+
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+```
+
+Verifikasi instalasi:
+
+```powershell
+python -c "from pymycobot import MyCobot280; print('pymycobot siap')"
+```
+
+Sebelum menjalankan tes, sesuaikan `PORT` pada `test_cobot.py` dengan port robot yang muncul di Device Manager (contoh: `COM6`). Pastikan robot mendapat daya dari adaptor DC dan layar base berada di mode **Transponder**. Kemudian jalankan:
+
+```powershell
+python test_cobot.py
+```
+
+> `time` adalah modul bawaan Python, sehingga tidak perlu diinstal. Untuk keluar dari virtual environment, gunakan `deactivate`.
+
+---
+
+## 2. Persiapan robot
 
 **Software:**
 ```powershell
@@ -40,14 +81,16 @@ pip install pymycobot --upgrade
 
 ---
 
-## 2. Struktur File
+## 3. Struktur File
 
 | File | Fungsi |
 |---|---|
 | **`teleop_node.py`** ⭐ | Teleop keyboard Cartesian (IK), arsitektur 2-thread. **USB atau WiFi.** Skrip utama. |
+| `cartesian_trajectory.py` | Generator lintasan Cartesian garis lurus dengan profil waktu **minimum-jerk polynomial**. |
+| `robot_pipeline.py` | Pipeline I/O tunggal: polling joint realtime, cache status, dan queue kontrol supaya baca/tulis robot tidak bentrok. |
 | `teleop_keyboard.py` | Teleop Cartesian (IK) versi loop tunggal (USB). |
 | `keyboard_arm_control.py` | Teleop **per-sendi** (forward kinematics), versi sederhana (USB). |
-| `cobot_bridge.py` | Server HTTP — driver robot yang bisa diakses banyak klien via WiFi. |
+| `cobot_bridge.py` | Server HTTP + dashboard realtime berbasis `robot_pipeline.py`. |
 | `wifi_teleop_client.py` | Klien keyboard yang kirim perintah ke `cobot_bridge.py` lewat WiFi. |
 | `cobot_control.py` | Demo gerak dasar (home, gerak sendi). |
 | `wifi_ping.py` | Tes cepat koneksi WiFi (`MyCobot280Socket`). |
@@ -59,9 +102,9 @@ pip install pymycobot --upgrade
 
 ---
 
-## 3. Koneksi via USB
+## 4. Koneksi via USB
 
-Robot M5 dikontrol via **USB Type-C** (chip CH9102 → muncul sebagai `COMx`, mis. **COM5**).
+Robot M5 dikontrol via **USB Type-C** (chip CH9102 → muncul sebagai `COMx`, mis. **COM6**).
 
 **Langkah:**
 1. Colok USB + **adaptor daya DC** (USB saja tidak cukup untuk menggerakkan sendi).
@@ -81,7 +124,7 @@ Robot M5 dikontrol via **USB Type-C** (chip CH9102 → muncul sebagai `COMx`, mi
 ```python
 from pymycobot import MyCobot280
 import time
-mc = MyCobot280("COM5", 115200)
+mc = MyCobot280("COM6", 115200)
 time.sleep(2)
 print(mc.get_angles())
 ```
@@ -90,7 +133,7 @@ print(mc.get_angles())
 
 ---
 
-## 4. Koneksi via WiFi
+## 5. Koneksi via WiFi
 
 Base M5Stack (ESP32) punya WiFi sendiri — **tanpa kabel, tanpa masalah reset**. Lebih stabil dari USB.
 
@@ -118,7 +161,7 @@ print(mc.get_angles())
 
 ---
 
-## 5. Cara Kontrol: Forward vs Inverse Kinematics
+## 6. Cara Kontrol: Forward vs Inverse Kinematics
 
 myCobot punya **dua cara** memerintah gerakan. Firmware robot yang menghitung kinematikanya secara internal.
 
@@ -152,7 +195,7 @@ print(mc.get_coords())   # baca pose Cartesian sekarang (forward kinematics)
 |---|---|
 | x | −281.45 … 281.45 mm |
 | y | −281.45 … 281.45 mm |
-| z | −70 … 420.67 mm |
+| z | −70 … 412.67 mm |
 | rx, ry, rz | −180 … 180° |
 
 > Jika target **di luar jangkauan**, IK tidak punya solusi (`unsolvable`) → lengan diam/menolak. Geser target lebih dekat atau ubah orientasi.
@@ -176,7 +219,7 @@ mc.send_coords([200, 0, 250, 180, 0, 0], 50, 1); time.sleep(3)  # angkat
 
 ---
 
-## 6. Teleop Keyboard
+## 7. Teleop Keyboard
 
 Kontrol real-time pakai keyboard. **`teleop_node.py`** adalah yang utama — kontrol **Cartesian (IK)**, arsitektur 2-thread (keyboard responsif, anti-lag), dan bisa **USB atau WiFi**.
 
@@ -200,6 +243,9 @@ python teleop_node.py 192.168.137.140
 | `o` / `l` | yaw (RZ) | | `space` | STOP darurat / `q` keluar |
 
 > Semua gerakan teleop memakai `send_coords` → **murni inverse kinematics**.
+> Pada `teleop_node.py` dan `wifi_teleop_client.py`, target Cartesian dipecah menjadi setpoint
+> garis lurus XYZ dengan profil minimum-jerk `10t^3 - 15t^4 + 6t^5`; setiap setpoint tetap dikirim
+> memakai `send_coords(..., mode=1)` agar firmware juga menginterpolasi linear.
 
 **Arsitektur (mirip node ROS):**
 ```
@@ -208,17 +254,53 @@ python teleop_node.py 192.168.137.140
   tak sentuh I/O)                           "latest-wins", anti-backlog)
 ```
 
-### Alternatif: kontrol via HTTP bridge (multi-klien)
-Untuk kontrol dari banyak perangkat/browser, jalankan driver sebagai server:
+### Pipeline realtime: monitoring + kontrol multi-klien
+Untuk monitoring joint realtime dan kontrol dari banyak program, jalankan `cobot_bridge.py` sebagai pusat I/O robot. Semua akses `pymycobot` hanya dilakukan oleh satu thread pipeline, sehingga program lain tidak saling bentrok saat membaca joint dan mengirim command.
+
+USB:
 ```powershell
-python cobot_bridge.py                      # di PC yang colok USB ke robot
-python wifi_teleop_client.py 192.168.x.x    # di perangkat lain pada WiFi sama
+python cobot_bridge.py --mode usb --port COM6
 ```
-Endpoint: `GET /status`, `POST /coords`, `POST /angles`, `POST /gripper`, `POST /color`, `POST /jog`, `POST /stop`.
+
+WiFi langsung ke robot:
+```powershell
+python cobot_bridge.py --mode wifi --ip 192.168.8.163
+```
+
+Lalu buka dashboard:
+```text
+http://<IP-PC>:8765/monitor
+```
+
+Teleop lewat pipeline:
+```powershell
+python wifi_teleop_client.py 127.0.0.1
+```
+
+Dashboard membaca input pada **50 Hz** dan pipeline mengirim slot target terbaru dengan target **50 Hz** (`--control-hz 50`). Ini bukan FIFO: target lama yang belum terkirim dibuang agar robot tidak mengejar backlog. Feedback serial dipisahkan menjadi **20 Hz saat idle** (`--poll-hz 20`) dan **5 Hz saat kontrol aktif** (`--active-poll-hz 5`), karena M5 tetap memakai 115200 baud dan pemanggilan SDK bersifat blocking. `measured_control_hz` dan `measured_hz` menunjukkan laju aktual.
+
+Kontrol tahan tombol/joystick memakai profil realtime: `set_fresh_mode(1)` (latest command), smoothing kecepatan, scheduler monotonic, dan deadman saat browser kehilangan fokus. Tombol **Send IK** adalah profil satu-target: pipeline berpindah ke `set_fresh_mode(0)` dan `send_coords(..., mode=1)` agar firmware melakukan interpolasi Cartesian lurus. Saat bergerak pipeline membaca angle saja; coordinate dibaca saat awal dan sekali setelah stream berhenti karena `get_coords()` jauh lebih lambat. Tombol **Control Only** tetap tersedia untuk mematikan feedback sepenuhnya ketika ingin memberi seluruh bandwidth serial kepada command.
+
+Dashboard menyediakan tiga mode kontrol: **Joint** untuk J1-J6, **IK** untuk target pose X/Y/Z/RX/RY/RZ, dan **CMD Vel** untuk velocity Cartesian base-frame seperti `cmd_vel`. Pada CMD Vel, joystick kiri mengatur Vx/Vy, joystick kanan Vz/Wz, dan tombol axis menyediakan Wx/Wy serta semua arah lainnya. Nilai Linear memakai mm/s dan Rotate memakai deg/s. Saat tab dibuka, GUI mengambil pose Cartesian fresh sebelum mengizinkan gerak; melepas input meramp ke nol, sedangkan heartbeat yang hilang lebih dari 250 ms memicu `stop()`.
+
+Mulai uji CMD Vel dengan slider konservatif (misalnya 20–30 mm/s dan 10–20 deg/s), lalu tahan joystick atau tombol arah. Gunakan **ZERO VELOCITY** untuk soft-stop terkontrol atau tombol merah **STOP** untuk stop langsung. Integrator menjaga presisi internal tanpa membulatkan tiap tick dan menahan velocity yang mendorong keluar batas workspace.
+
+Contoh API ekuivalen (harus diulang sebagai heartbeat selama bergerak):
+
+```json
+POST /cmd_vel
+{
+  "linear": {"x": 20, "y": 0, "z": 0},
+  "angular": {"rx": 0, "ry": 0, "rz": 0},
+  "frame": "base"
+}
+```
+
+Endpoint utama: `GET /status` (cache), `GET /joints` (cache joint), `GET /stream` (SSE realtime), `POST /cmd_vel`, `POST /coords`, `POST /angles`, `POST /init`, `POST /home`, `POST /jog`, `POST /gripper`, `POST /color`, `POST /stop`, `POST /polling`. Untuk streaming pose, kirim `realtime: true`; tanpa flag itu command memakai profil one-shot/interpolation.
 
 ---
 
-## 7. Troubleshooting
+## 8. Troubleshooting
 
 | Gejala | Penyebab & solusi |
 |---|---|
@@ -232,7 +314,7 @@ Endpoint: `GET /status`, `POST /coords`, `POST /angles`, `POST /gripper`, `POST 
 
 ---
 
-## 8. Keselamatan
+## 9. Keselamatan
 
 - **Pasang adaptor daya** dan letakkan robot kokoh sebelum menggerakkan.
 - **Bersihkan area kerja** — lengan bergerak fisik saat tombol ditekan.

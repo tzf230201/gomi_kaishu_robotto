@@ -5,7 +5,7 @@ lalu kirim perintah get-version & set-color via protokol mentah.
 import serial, time
 
 ser = serial.Serial()
-ser.port = "COM5"
+ser.port = "COM6"
 ser.baudrate = 115200
 ser.timeout = 1
 # Kunci: jangan biarkan DTR/RTS toggle -> mencegah auto-reset M5Stack

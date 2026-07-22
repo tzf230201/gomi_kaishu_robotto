@@ -1,12 +1,12 @@
 """
-Kontrol dasar myCobot 280 M5 di COM5.
+Kontrol dasar myCobot 280 M5 di COM6.
 Syarat: layar base HARUS di mode 'Transponder'.
 Jalankan: python cobot_control.py
 """
 import time
 from pymycobot import MyCobot280
 
-mc = MyCobot280("COM5", 115200)
+mc = MyCobot280("COM6", 115200)
 time.sleep(2)
 
 # --- Baca status ---

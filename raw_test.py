@@ -3,7 +3,7 @@ Tes mentah: kirim perintah get-version ke robot, lihat byte balasan.
 """
 import serial, time
 
-ser = serial.Serial("COM5", 115200, timeout=2)
+ser = serial.Serial("COM6", 115200, timeout=2)
 time.sleep(2)
 ser.reset_input_buffer()
 

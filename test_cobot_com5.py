@@ -97,7 +97,7 @@ def pymycobot_test(port: str, baud: int, led: bool) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Safe myCobot 280 M5 serial test")
-    parser.add_argument("--port", default="COM5")
+    parser.add_argument("--port", default="COM6")
     parser.add_argument("--baud", type=int, default=115200)
     parser.add_argument("--led", action="store_true", help="also try safe RGB LED writes")
     args = parser.parse_args()

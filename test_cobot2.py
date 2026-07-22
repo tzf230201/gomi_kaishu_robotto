@@ -4,7 +4,7 @@ Test koneksi myCobot 280 M5 - versi dengan retry & diagnosa.
 import time
 from pymycobot import MyCobot280
 
-PORT = "COM5"
+PORT = "COM6"
 
 for baud in (115200, 1000000):
     print(f"\n===== Coba baudrate {baud} =====")

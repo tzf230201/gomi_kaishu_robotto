@@ -25,15 +25,16 @@ import queue
 import threading
 import msvcrt
 from pymycobot import MyCobot280, MyCobot280Socket
+from cartesian_trajectory import DEFAULT_DT, minimum_jerk_cartesian_path
 
-PORT = "COM5"
+PORT = "COM6"
 BAUD = 115200
 WIFI_PORT = 9000   # port default WLAN Server di robot
 
 SPEED = 50
 MODEL = 1
 COORD_LIMITS = {
-    "x": (-281.45, 281.45), "y": (-281.45, 281.45), "z": (-70, 420.67),
+    "x": (-281.45, 281.45), "y": (-281.45, 281.45), "z": (-70, 412.67),
     "rx": (-180, 180), "ry": (-180, 180), "rz": (-180, 180),
 }
 COORD_NAMES = ["x", "y", "z", "rx", "ry", "rz"]
@@ -113,7 +114,9 @@ def keyboard_thread():
 # ======================= NODE 2: robot/driver (consumer) ===================
 def robot_thread(mc, home_holder):
     global target, dirty, running
-    TICK = 0.04   # ~25 Hz kirim ke robot
+    TICK = DEFAULT_DT   # ~25 Hz kirim ke robot
+    current_cmd = list(target)
+    active_path = None
     while running:
         # 1) jalankan perintah one-shot lebih dulu (semua akses serial di sini)
         try:
@@ -121,27 +124,33 @@ def robot_thread(mc, home_holder):
                 cmd = cmd_q.get_nowait()
                 kind = cmd[0]
                 if kind == "stop":
+                    active_path = None
                     mc.stop()
                     with lock:
                         c = mc.get_coords()
                         if isinstance(c, list) and len(c) == 6:
                             target[:] = clamp(c)
+                            current_cmd = list(target)
                     print("STOP!")
                 elif kind == "init":
+                    active_path = None
                     mc.send_angles(INIT_POSE, SPEED)
                     time.sleep(0.3)
                     with lock:
                         c = mc.get_coords()
                         if isinstance(c, list) and len(c) == 6:
                             target[:] = clamp(c)
+                            current_cmd = list(target)
                     print("-> INIT")
                 elif kind == "home":
+                    active_path = None
                     mc.send_angles(home_holder[0], SPEED)
                     time.sleep(0.3)
                     with lock:
                         c = mc.get_coords()
                         if isinstance(c, list) and len(c) == 6:
                             target[:] = clamp(c)
+                            current_cmd = list(target)
                     print(f"-> HOME {home_holder[0]}")
                 elif kind == "save":
                     a = mc.get_angles()
@@ -157,14 +166,31 @@ def robot_thread(mc, home_holder):
         except queue.Empty:
             pass
 
-        # 2) kirim target TERBARU (latest-wins, tanpa backlog)
+        # 2) rencanakan ulang target TERBARU dengan minimum-jerk (latest-wins)
         snap = None
         with lock:
             if dirty and target is not None:
                 snap = list(target)
                 dirty = False
         if snap is not None:
-            mc.send_coords(snap, SPEED, MODEL)
+            active_path = iter(minimum_jerk_cartesian_path(current_cmd, snap, dt=TICK))
+
+        # 3) kirim satu setpoint trajectory per tick; XYZ tetap pada garis lurus
+        if active_path is not None:
+            try:
+                point = clamp(next(active_path))
+            except StopIteration:
+                active_path = None
+            else:
+                try:
+                    mc.send_coords(point, SPEED, MODEL)
+                    current_cmd = point
+                except Exception as e:
+                    active_path = None
+                    with lock:
+                        target[:] = list(current_cmd)
+                        dirty = False
+                    print("coords err:", e)
 
         time.sleep(TICK)
 
@@ -172,8 +198,8 @@ def robot_thread(mc, home_holder):
 def main():
     global target
 
-    # Pilih koneksi: argumen IP -> WiFi (WLAN Server), tanpa argumen -> USB COM5.
-    #   python teleop_node.py                 -> USB di COM5
+    # Pilih koneksi: argumen IP -> WiFi (WLAN Server), tanpa argumen -> USB COM6.
+    #   python teleop_node.py                 -> USB di COM6
     #   python teleop_node.py 192.168.43.5    -> WiFi ke robot di IP itu
     if len(sys.argv) > 1:
         ip = sys.argv[1]
@@ -203,7 +229,7 @@ def main():
     target = start
     home_holder = [list(DEFAULT_HOME)]
 
-    print("\nDua node aktif (keyboard + driver). 'q' untuk keluar.\n")
+    print("\nDua node aktif: keyboard + driver minimum-jerk Cartesian. 'q' untuk keluar.\n")
 
     t_robot = threading.Thread(target=robot_thread, args=(mc, home_holder), daemon=True)
     t_robot.start()

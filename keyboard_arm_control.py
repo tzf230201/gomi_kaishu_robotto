@@ -24,7 +24,7 @@ import random
 import msvcrt
 from pymycobot import MyCobot280
 
-PORT = "COM5"
+PORT = "COM6"
 BAUD = 115200
 
 # id sendi (1-6) untuk tiap pasang tombol (tambah, kurang)

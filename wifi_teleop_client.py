@@ -20,6 +20,7 @@ import queue
 import threading
 import urllib.request
 import msvcrt
+from cartesian_trajectory import DEFAULT_DT, minimum_jerk_cartesian_path
 
 BASE = sys.argv[1] if len(sys.argv) > 1 else "127.0.0.1"
 if not BASE.startswith("http"):
@@ -28,7 +29,7 @@ if not BASE.startswith("http"):
 SPEED = 50
 MODEL = 1
 COORD_LIMITS = {
-    "x": (-281.45, 281.45), "y": (-281.45, 281.45), "z": (-70, 420.67),
+    "x": (-281.45, 281.45), "y": (-281.45, 281.45), "z": (-70, 412.67),
     "rx": (-180, 180), "ry": (-180, 180), "rz": (-180, 180),
 }
 COORD_NAMES = ["x", "y", "z", "rx", "ry", "rz"]
@@ -104,35 +105,43 @@ def keyboard_thread():
 # ---------------- NODE 2: driver via WiFi (consumer) ----------------
 def driver_thread():
     global target, dirty, running
-    TICK = 0.05
+    TICK = DEFAULT_DT
+    current_cmd = list(target)
+    active_path = None
     while running:
         try:
             while True:
                 cmd = cmd_q.get_nowait()
                 try:
                     if cmd[0] == "stop":
+                        active_path = None
                         http("POST", "/stop")
                         st = http("GET", "/status")
                         c = st.get("coords")
                         if isinstance(c, list) and len(c) == 6:
                             with lock:
                                 target[:] = clamp(c)
+                                current_cmd = list(target)
                         print("STOP!")
                     elif cmd[0] == "init":
+                        active_path = None
                         http("POST", "/angles", {"angles": INIT_POSE, "speed": SPEED})
                         time.sleep(0.4)
                         st = http("GET", "/status"); c = st.get("coords")
                         if isinstance(c, list) and len(c) == 6:
                             with lock:
                                 target[:] = clamp(c)
+                                current_cmd = list(target)
                         print("-> INIT")
                     elif cmd[0] == "home":
+                        active_path = None
                         http("POST", "/angles", {"angles": HOME_POSE, "speed": SPEED})
                         time.sleep(0.4)
                         st = http("GET", "/status"); c = st.get("coords")
                         if isinstance(c, list) and len(c) == 6:
                             with lock:
                                 target[:] = clamp(c)
+                                current_cmd = list(target)
                         print("-> HOME")
                     elif cmd[0] == "grip":
                         http("POST", "/gripper", {"flag": cmd[1], "speed": 50})
@@ -147,10 +156,26 @@ def driver_thread():
             if dirty and target is not None:
                 snap = list(target); dirty = False
         if snap is not None:
+            active_path = iter(minimum_jerk_cartesian_path(current_cmd, snap, dt=TICK))
+
+        if active_path is not None:
             try:
-                http("POST", "/coords", {"coords": snap, "speed": SPEED, "model": MODEL})
+                point = clamp(next(active_path))
+            except StopIteration:
+                active_path = None
             except Exception as e:
-                print("coords err:", e)
+                active_path = None
+                print("trajectory err:", e)
+            else:
+                try:
+                    http(
+                        "POST",
+                        "/coords",
+                        {"coords": point, "speed": SPEED, "model": MODEL, "realtime": True},
+                    )
+                    current_cmd = point
+                except Exception as e:
+                    print("coords err:", e)
         time.sleep(TICK)
 
 
@@ -171,7 +196,7 @@ def main():
 
     target = clamp(c)
     print(f"Terhubung! coords awal = {target}")
-    print("Kontrol aktif. 'q' untuk keluar.\n")
+    print("Kontrol minimum-jerk Cartesian aktif. 'q' untuk keluar.\n")
 
     t = threading.Thread(target=driver_thread, daemon=True)
     t.start()

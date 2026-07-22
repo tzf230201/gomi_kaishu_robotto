@@ -29,7 +29,7 @@ import time
 import msvcrt
 from pymycobot import MyCobot280
 
-PORT = "COM5"
+PORT = "COM6"
 BAUD = 115200
 
 # --- konstanta dari mycobot_ros teleop_keyboard.py ---
@@ -38,7 +38,7 @@ MODEL = 1  # 1 = gerak linear (interpolasi mulus)
 COORD_LIMITS = {
     "x": (-281.45, 281.45),
     "y": (-281.45, 281.45),
-    "z": (-70, 420.67),
+    "z": (-70, 412.67),
     "rx": (-180, 180),
     "ry": (-180, 180),
     "rz": (-180, 180),
